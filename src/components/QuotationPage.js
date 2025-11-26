@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState , useRef, useEffect} from "react";
 import {DropdownButton, Dropdown } from "react-bootstrap";
 import DataTable from "react-data-table-component";
 import jsPDF from "jspdf";
@@ -164,6 +164,10 @@ const [editRowData, setEditRowData] = useState(null);   // temporary edit buffer
   const [newMaterialInput, setNewMaterialInput] = useState("");
   const [newItemInput, setNewItemInput] = useState("");
 
+  // Alert state for row added feedback (Bootstrap alert)
+  const [showAlert, setShowAlert] = useState(false);
+  const alertTimerRef = useRef(null);
+
   const addArcOption = () => {
     const v = (newArcInput || "").trim();
     if (!v) return;
@@ -300,6 +304,17 @@ const [editRowData, setEditRowData] = useState(null);   // temporary edit buffer
 
 
     setTableData((prev) => [...prev, rowToInsert]);
+    // Show alert
+  setShowAlert(true);
+  // Clear any existing timer
+  if (alertTimerRef.current) {
+    clearTimeout(alertTimerRef.current);
+  }
+  // Auto-hide after 3 seconds
+  alertTimerRef.current = setTimeout(() => {
+    setShowAlert(false);
+    alertTimerRef.current = null;
+  }, 3000);
   };
 
   
@@ -1127,6 +1142,46 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
 
   return (
     <div className="quotation-page mt-4 mb-5 p-4 border rounded bg-white">
+      {showAlert && (
+  <div
+    role="status"
+    aria-live="polite"
+    className="alert alert-success d-flex align-items-center"
+    style={{
+      position: "fixed",
+      right: 20,
+      top: 20,
+      zIndex: 1080,           // above most UI (Bootstrap modals use 1050+)
+      minWidth: 220,
+      maxWidth: "calc(100% - 40px)",
+      boxShadow: "0 4px 10px rgba(0,0,0,0.08)",
+      borderRadius: 6,
+      padding: "8px 12px",
+    }}
+  >
+    <div style={{ flex: 1, paddingRight: 8 }}>
+      <strong style={{ display: "block", fontSize: 14 }}>Success</strong>
+      <span style={{ fontSize: 13 }}>Row added successfully!</span>
+    </div>
+
+    <button
+      type="button"
+      aria-label="Close alert"
+      className="btn btn-sm btn-light"
+      onClick={() => {
+        setShowAlert(false);
+        if (alertTimerRef.current) {
+          clearTimeout(alertTimerRef.current);
+          alertTimerRef.current = null;
+        }
+      }}
+      style={{ marginLeft: 8 }}
+    >
+      &times;
+    </button>
+  </div>
+)}
+
       {/* Header */}
       <div className="text-center mb-2">
         {/* Title (editable) - use textarea so long titles wrap to next line */}
