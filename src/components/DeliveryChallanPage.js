@@ -1,16 +1,21 @@
-
 import AppLogo from '../App Logo.png';
 import React, { useState , useRef, useEffect} from "react";
 import DataTable from "react-data-table-component";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { saveAs } from "file-saver";
+import { Capacitor } from '@capacitor/core';
+import { blobToBase64, saveAndOpen } from './CapacitorFileHelpers';
+import { useNavigate } from "react-router-dom";
 
 const DeliveryChallanPage = () => {
+  const navigate = useNavigate();
+  const isNative = () => Boolean(Capacitor?.isNativePlatform && Capacitor.isNativePlatform());
   // Header / Company Info (left aligned)
   const [companyName, setCompanyName] = useState("SKIPPER CARPET HOUSE");
-  const [companyAddress, setCompanyAddress] = useState("");
-  const [companyContact, setCompanyContact] = useState("");
-  const [companyGst, setCompanyGst] = useState("");
+  const [companyAddress, setCompanyAddress] = useState("1,ANIL SURPATH ULIYAN,KADMA-JSR");
+  const [companyContact, setCompanyContact] = useState("7903145661 / 8252411198");
+  const [companyGst, setCompanyGst] = useState("N/A");
 
   // Challan meta
   const [challanNo, setChallanNo] = useState("");
@@ -24,13 +29,13 @@ const DeliveryChallanPage = () => {
   const [toGst, setToGst] = useState("");
 
   // Table rows (only description, qty, unit)
-  const [rows, setRows] = useState([{ sn: 1, description: "", qty: 0, unit: "Nos" }]);
+  const [rows, setRows] = useState("");
 
   // Add-row form state (no hsn, rate, amount)
   const [newRow, setNewRow] = useState({
     description: "",
-    qty: 1,
-    unit: "Nos",
+    qty: "",
+    unit: "",
   });
 
   // Transport details (only mode and vehicle)
@@ -65,10 +70,10 @@ useEffect(() => {
     sn: nextSN,
     description: newRow.description,
     qty: Number(newRow.qty) || 0,
-    unit: newRow.unit || "Nos",
+    unit: newRow.unit || "",
   };
   setRows((p) => [...p, r]);
-  setNewRow({ description: "", qty: 1, unit: "Nos" });
+  setNewRow({ description: "", qty: "", unit: "" });
 
   // Show alert
   setShowAlert(true);
@@ -179,7 +184,8 @@ useEffect(() => {
       img.src = url;
     });
 
-// Export to PDF — updated to avoid lost content when table exactly fills a page
+
+// Export to PDF — updated: no company title, challan no below From
 const exportToPDF = async () => {
   const doc = new jsPDF();
 
@@ -189,7 +195,6 @@ const exportToPDF = async () => {
   const rightMargin = 14;
   const usableWidth = pageWidth - leftMargin - rightMargin;
 
-  // === Header: Company Name (centered, large) ===
   doc.setFontSize(18);
   doc.setFont("helvetica", "bold");
   const companyTitle = companyName || "SKIPPER CARPET HOUSE";
@@ -206,154 +211,165 @@ const exportToPDF = async () => {
   doc.text("DELIVERY CHALLAN", pageWidth / 2, y, { align: "center" });
   y += 12;
 
-  // === Two-column area: left = Address/Contact/GST (stacked). right = challan meta + TO ===
+  // === Two-column area: left = From (with challan no) & To stacked. right = Dt (date) ===
   const columnGap = 12;
-  const leftColWidth = Math.floor((usableWidth * 0.52));
+  const leftColWidth = Math.floor((usableWidth * 0.62));
   const rightColWidth = Math.floor(usableWidth - leftColWidth - columnGap);
 
   const leftX = leftMargin;
   const rightX = leftMargin + leftColWidth + columnGap;
 
-  // Left column: Address (stacked vertically)
+  // Start left column drawing
   let leftY = y + 6;
   doc.setFontSize(10);
+
+  // --- FROM label
+  doc.setFont("helvetica", "bold");
+  doc.text("From:", leftX, leftY);
+  leftY += 8;
+
+  // DELIVERY CHALLAN NO. directly under From (as requested)
+  doc.setFont("helvetica", "bold");
+  doc.text("Challan No.:", leftX, leftY);
+  doc.setFont("helvetica", "normal");
+  // print challan value to the right of the label, ensure it doesn't overflow
+  const challanValX = leftX + 24;
+  doc.text(String(challanNo || ""), challanValX, leftY);
+  leftY += 10;
+
+  // Address (From) - wrap within left column
   doc.setFont("helvetica", "bold");
   doc.text("Address:", leftX, leftY);
 
-  const addrValueX = leftX + 36;
-  const rightPadding = 8;
-  let addrMaxWidth = (leftX + leftColWidth) - addrValueX - rightPadding;
-  if (addrMaxWidth < 40) addrMaxWidth = Math.max(leftColWidth - 20, 40);
-
   doc.setFont("helvetica", "normal");
+  const addrValueX = leftX + 24;
+  let addrMaxWidth = leftColWidth - 20;
+  if (addrMaxWidth < 40) addrMaxWidth = Math.max(leftColWidth - 20, 40);
   const safeCompanyAddress = String(companyAddress || "").trim();
   const addressLines = safeCompanyAddress.length ? doc.splitTextToSize(safeCompanyAddress, addrMaxWidth) : [""];
-
-  doc.setFontSize(10);
   for (let i = 0; i < addressLines.length; i++) {
     doc.text(addressLines[i], addrValueX, leftY);
     leftY += 6;
   }
-  leftY += 4;
+  leftY += 2;
 
+  // Contact No.
   doc.setFont("helvetica", "bold");
   doc.text("Contact No.:", leftX, leftY);
   doc.setFont("helvetica", "normal");
   doc.text(String(companyContact || ""), addrValueX, leftY);
   leftY += 8;
 
+  // GST No.
   doc.setFont("helvetica", "bold");
   doc.text("GST No.:", leftX, leftY);
   doc.setFont("helvetica", "normal");
   doc.text(String(companyGst || ""), addrValueX, leftY);
+  leftY += 10;
+
+  // spacer before TO
+  leftY += 2;
+
+  // --- TO block (left under From)
+  doc.setFont("helvetica", "bold");
+  doc.text("To:", leftX, leftY);
   leftY += 8;
 
-  // Right column: Challan meta (Challan No. & Date)
+  doc.setFont("helvetica", "bold");
+  doc.text("Name of Party / Department:", leftX, leftY);
+
+  doc.setFont("helvetica", "normal");
+  const safeToName = String(toName || "").trim();
+  const toNameLines = safeToName.length ? doc.splitTextToSize(safeToName, addrMaxWidth) : [""];
+  for (let i = 0; i < toNameLines.length; i++) {
+    doc.text(toNameLines[i], leftX + 55, leftY);
+    leftY += 6;
+  }
+  leftY += 3;
+
+  doc.setFont("helvetica", "bold");
+  doc.text("Address:", leftX, leftY);
+
+
+  doc.setFont("helvetica", "normal");
+  const safeToAddress = String(toAddress || "").trim();
+  const toAddrLines = safeToAddress.length ? doc.splitTextToSize(safeToAddress, addrMaxWidth) : [""];
+  for (let i = 0; i < toAddrLines.length; i++) {
+    doc.text(toAddrLines[i], leftX + 24, leftY);
+    leftY += 6;
+  }
+  leftY += 3;
+
+  doc.setFont("helvetica", "bold");
+  doc.text("GST No.:", leftX, leftY);
+  doc.setFont("helvetica", "normal");
+  doc.text(String(toGst || ""), leftX + 24 , leftY);
+  leftY += 8;
+
+  // --- RIGHT column: Dt (date) only (top-right)
   let rightY = y + 6;
   doc.setFont("helvetica", "bold");
-  doc.text("DELIVERY CHALLAN NO.:", rightX, rightY);
+  doc.text("Date:", rightX + rightColWidth - 12, rightY, { align: "right" });
   doc.setFont("helvetica", "normal");
-  doc.text(challanNo || "", rightX + rightColWidth - 4, rightY, { align: "right" });
-  rightY += 8;
+  doc.text(challanDate ? formatDate(challanDate) : "", rightX + rightColWidth - 4, rightY + 6, { align: "right" });
+  rightY += 18;
 
-  doc.setFont("helvetica", "bold");
-  doc.text("DATE:", rightX, rightY);
-  doc.setFont("helvetica", "normal");
-  doc.text(challanDate ? formatDate(challanDate) : "", rightX + rightColWidth - 35, rightY, { align: "right" });
-  rightY += 12;
-
-  // --- TO block
-  doc.setFont("helvetica", "bold");
-  doc.text("TO:", leftMargin, leftY > rightY ? leftY : rightY);
-  let toStartY = Math.max(leftY, rightY) + 6;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text("Name of Party / Department:", leftMargin + 6, toStartY);
-
-  const safeToName = String(toName || "").trim();
-  const toNameLines = safeToName.length ? doc.splitTextToSize(safeToName, usableWidth - 120) : [""];
-
-  let lineY = toStartY;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  for (let i = 0; i < toNameLines.length; i++) {
-    doc.text(toNameLines[i], leftMargin + 88, lineY);
-    lineY += 6;
-  }
-  lineY += 4;
-
-  doc.setFont("helvetica", "bold");
-  doc.text("Address:", leftMargin + 6, lineY);
-  const safeToAddress = String(toAddress || "").trim();
-  const toAddrLines = safeToAddress.length ? doc.splitTextToSize(safeToAddress, usableWidth - 120) : [""];
-
-  doc.setFont("helvetica", "normal");
-  for (let i = 0; i < toAddrLines.length; i++) {
-    doc.text(toAddrLines[i], leftMargin + 88, lineY);
-    lineY += 6;
-  }
-  lineY += 4;
-
-  doc.setFont("helvetica", "bold");
-  doc.text("GST No.:", leftMargin + 6, lineY);
-  doc.setFont("helvetica", "normal");
-  doc.text(String(toGst || ""), leftMargin + 88, lineY);
-  lineY += 8;
-
-  // Determine start Y for the table
-  const tableStartY = Math.max(leftY, lineY) + 8;
+  // Determine start Y for the table (use the larger of leftY and rightY)
+  const tableStartY = Math.max(leftY, rightY) + 8;
 
   // === Table head & body (S. No., Description, Qty, Unit) ===
   const head = [["S. No.", "Description of Item", "Qty", "Unit"]];
   const body = rows.map((r) => [r.sn, r.description, r.qty, r.unit]);
 
-  const colWidths = [12, usableWidth * 0.62, usableWidth * 0.14, usableWidth * 0.14];
+  const colWidths = [16, usableWidth * 0.62, usableWidth * 0.14, usableWidth * 0.14];
 
   autoTable(doc, {
-    startY: tableStartY,
-    head,
-    body,
-    theme: "grid",
-    styles: { fontSize: 9, cellPadding: 3, overflow: "linebreak" },
-    headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: "bold" },
-    columnStyles: {
-      0: { cellWidth: colWidths[0], halign: "center" },
-      1: { cellWidth: colWidths[1], halign: "left" },
-      2: { cellWidth: colWidths[2], halign: "right" },
-      3: { cellWidth: colWidths[3], halign: "center" },
-    },
-    tableWidth: "auto",
-    // keep default auto paging behavior for the table itself
-  });
+  startY: tableStartY,
+  head,
+  body,
+  theme: "grid",
+  styles: { fontSize: 9, cellPadding: 3, overflow: "linebreak" },
+
+  // Header: Black + Bold
+  headStyles: { 
+    fillColor: [255, 255, 255], 
+    textColor: [0, 0, 0], 
+    fontStyle: "bold" 
+  },
+
+  // Body: PURE BLACK text (fix for faded look)
+  bodyStyles: {
+    textColor: [0, 0, 0]  // <-- Add this line
+  },
+
+  columnStyles: {
+    0: { cellWidth: colWidths[0], halign: "center" },
+    1: { cellWidth: colWidths[1], halign: "left" },
+    2: { cellWidth: colWidths[2], halign: "right" },
+    3: { cellWidth: colWidths[3], halign: "center" },
+  },
+
+  tableWidth: "auto",
+});
+
 
   // After table: compute where to draw the remaining sections.
-  // doc.lastAutoTable.finalY is the y-position after the table on the page it ended on.
   let finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY : tableStartY;
-  // Add a little gap
   finalY += 8;
 
   // Estimate how much vertical space we need for Transport + Receiver + Supplier blocks.
-  // We compute this conservatively so we don't accidentally overflow:
-  // - Transport: 3 lines (title + mode + vehicle)
-  // - Receiver: 4 lines (title + name + date + gap)
-  // - Supplier: 3 lines
-  // Each line ~6 units; add 12 extra padding
   const estimatedLines = 3 + 4 + 3;
   const lineHeight = 6;
-  const estimatedNeededSpace = estimatedLines * lineHeight + 24; // ~ (10*6 + 24) = 84
+  const estimatedNeededSpace = estimatedLines * lineHeight + 24;
 
   const bottomMargin = 14;
-  // If there isn't enough room on the current page for the remaining content,
-  // create a new page and start drawing there.
   if (finalY + estimatedNeededSpace > pageHeight - bottomMargin) {
     doc.addPage();
-    // start drawing at a comfortable top offset on new page
     finalY = 20;
   }
 
   // === Transport details & signatures (left column, stacked vertically) ===
-  let sectionY = finalY + 18; // small gap from table
+  let sectionY = finalY + 18;
   doc.setFont("helvetica", "bold");
   doc.text("Transport Details:", leftMargin, sectionY);
   sectionY += 8;
@@ -410,7 +426,29 @@ const exportToPDF = async () => {
     }
   }
 
-  doc.save(`delivery_challan_${challanNo || "export"}.pdf`);
+  // doc.save(`delivery_challan_${challanNo || "export"}.pdf`);
+  try {
+    const pdfBlob = doc.output('blob');
+
+    if (isNative()) {
+      // Native: convert blob to base64 (no data: prefix) and save/open via Capacitor helpers
+      const base64Data = await blobToBase64(pdfBlob); // returns only base64 string (no data: prefix)
+      // saveAndOpen will write to Disk and trigger Share sheet (Directory.Documents)
+      await saveAndOpen(base64Data, `delivery_challan_${challanNo || 'export'}.pdf`, 'application/pdf');
+    } else {
+      // Web: fallback to original behaviour
+      doc.save(`delivery_challan_${challanNo || 'export'}.pdf`);
+    }
+  } catch (err) {
+    console.error("Failed to save/share PDF:", err);
+    // fallback to web save if possible
+    try {
+      doc.save(`delivery_challan_${challanNo || 'export'}.pdf`);
+    } catch (e) {
+      console.error("Fallback save also failed:", e);
+    }
+  }
+  
 };
 
 
@@ -496,47 +534,85 @@ const exportToPDF = async () => {
       </h5>
 
       {/* Header & TO blocks (left aligned) */}
-      <div className="row g-2 mb-3">
-        <div className="col-md-6">
-  <label className="form-label mt-2">Address:</label>
-  <textarea
-    className="form-control"
-    rows={2}
-    value={companyAddress}
-    onChange={(e) => setCompanyAddress(e.target.value)}
-  />
+<div className="row g-2 mb-3">
+  {/* LEFT column: From (sender) and To (recipient) stacked */}
+  <div className="col-md-6">
+    {/* FROM block */}
+    <div className="mb-2">
+      <label className="form-label fw-bold">From:</label>
+      <div style={{ marginLeft: 6 }}>
 
-  <label className="form-label mt-2">Contact No.:</label>
-  <input
-    className="form-control"
-    value={companyContact}
-    onChange={(e) => setCompanyContact(e.target.value)}
-  />
+        <div className="mt-2 mb-1">
+          <label className="form-label fw-bold">Challan No.:</label>
+          <input
+            className="form-control form-control-sm"
+            value={challanNo}
+            onChange={(e) => setChallanNo(e.target.value)}
+          />
+        </div>
 
-  <label className="form-label mt-2">GST No.:</label>
-  <input
-    className="form-control"
-    value={companyGst}
-    onChange={(e) => setCompanyGst(e.target.value)}
-  />
+        <label className="form-label mb-1">Address:</label>
+        <textarea
+          className="form-control"
+          rows={2}
+          value={companyAddress}
+          onChange={(e) => setCompanyAddress(e.target.value)}
+        />
+
+        <label className="form-label mt-2 mb-1">Contact No.:</label>
+        <input
+          className="form-control form-control-sm"
+          value={companyContact}
+          onChange={(e) => setCompanyContact(e.target.value)}
+        />
+
+        <label className="form-label mt-2 mb-1">GST No.:</label>
+        <input
+          className="form-control form-control-sm"
+          value={companyGst}
+          onChange={(e) => setCompanyGst(e.target.value)}
+        />
+      </div>
+    </div>
+
+    {/* small spacer */}
+    <div style={{ height: 8 }} />
+
+    {/* TO block */}
+    <div className="mb-2">
+      <label className="form-label fw-bold">To:</label>
+      <div style={{ marginLeft: 6 }}>
+        <label className="form-label mb-1">Name of Party / Department:</label>
+        <input className="form-control" value={toName} onChange={(e) => setToName(e.target.value)} />
+
+        <label className="form-label mt-2 mb-1">Address:</label>
+        <textarea className="form-control" rows={2} value={toAddress} onChange={(e) => setToAddress(e.target.value)} />
+
+        <label className="form-label mt-2 mb-1">GST No.:</label>
+        <input className="form-control form-control-sm" value={toGst} onChange={(e) => setToGst(e.target.value)} />
+      </div>
+    </div>
+  </div>
+
+  {/* RIGHT column: Dt (Date) aligned to right */}
+  <div className="col-md-6">
+    <div className="d-flex justify-content-end align-items-start">
+      {/* Date shown at top-right as 'Dt:' label */}
+      <div style={{ textAlign: "left", minWidth: 250 }}>
+        <label className="form-label fw-bold">Date:</label>
+        <input
+          type="date"
+          className="form-control form-control-sm"
+          value={challanDate}
+          onChange={(e) => setChallanDate(e.target.value)}
+        />
+      </div>
+    </div>
+
+    {/* leave space if needed */}
+  </div>
 </div>
 
-
-        <div className="col-md-6">
-          <label className="form-label">DELIVERY CHALLAN NO.:</label>
-          <input className="form-control" value={challanNo} onChange={(e) => setChallanNo(e.target.value)} />
-          <label className="form-label mt-2">DATE:</label>
-          <input type="date" className="form-control" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} />
-          <div className="mt-3">
-            <label className="form-label">To - Name of Party / Department:</label>
-            <input className="form-control" value={toName} onChange={(e) => setToName(e.target.value)} />
-            <label className="form-label mt-2">To - Address:</label>
-            <textarea className="form-control" rows={2} value={toAddress} onChange={(e) => setToAddress(e.target.value)} />
-            <label className="form-label mt-2">To - GST No.:</label>
-            <input className="form-control" value={toGst} onChange={(e) => setToGst(e.target.value)} />
-          </div>
-        </div>
-      </div>
 
       {/* Add-row (only Description, Qty, Unit) */}
       <div className="card card-body mb-3">
@@ -609,6 +685,12 @@ const exportToPDF = async () => {
         </div>
       </div>
       <div className="d-flex gap-3 justify-content-end mt-3">
+        <button
+            className="btn btn-outline-primary module-btn"
+            onClick={() => navigate("/quotation")}
+          >
+            Quotation
+          </button> 
         <button className="btn btn-sm btn-outline-primary" onClick={exportToPDF}>
             Download PDF
           </button>

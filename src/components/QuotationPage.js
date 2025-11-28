@@ -7,46 +7,18 @@ import "./QuotationPage.css";
 import AppLogo from '../App Logo.png';
 import ExcelJS from "exceljs/dist/exceljs.min.js"; // use ExcelJS browser build
 import { saveAs } from "file-saver";
+import { Capacitor } from '@capacitor/core';
+import { blobToBase64, saveAndOpen } from './CapacitorFileHelpers';
+import { useNavigate } from "react-router-dom";
+
+const isNative = () => Boolean(Capacitor?.isNativePlatform && Capacitor.isNativePlatform());
 const SQFT_TO_M2 = 0.092903; // conversion constant
 const QuotationPage = () => {
+
+  const navigate = useNavigate();
   // ------------------ STATIC TABLE DATA ------------------
   const initialTableData = [
-    {
-      sn: 1,
-      width: 100,
-      drop: 115,
-      nos: 3,
-      room: "ROOM",
-      area: 3.45,
-      shade: "",
-      rate: 1500.0,
-      amount: 5175.0,
-      gstRate: null, // <-- per-row GST %
-    },
-    {
-      sn: 2,
-      width: 160,
-      drop: 130,
-      nos: 2,
-      room: "ROOM",
-      area: 4.16,
-      shade: "BDF 5880",
-      rate: 1500.0,
-      amount: 6240.0,
-      gstRate: null,
-    },
-    {
-      sn: 3,
-      width: 155,
-      drop: 130,
-      nos: 1,
-      room: "ROOM",
-      area: 2.02,
-      shade: "",
-      rate: 1500.0,
-      amount: 3022.5,
-      gstRate: null,
-    },
+    
   ];
 
   const [tableData, setTableData] = useState(initialTableData);
@@ -126,7 +98,7 @@ totals.total = parseFloat(totals.total.toFixed(2));
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [vendorCode, setVendorCode] = useState("");
   const [description, setDescription] = useState(
-    "For 100 MM Vertical BLINDS of MAC PRODUCT. (ROLLER)"
+    ""
   );
   // Editable header / contact / sch / to fields
   const [headerTitle, setHeaderTitle] = useState("SKIPPER CARPET HOUSE");
@@ -137,15 +109,15 @@ totals.total = parseFloat(totals.total.toFixed(2));
   const [watermarkUrl, setWatermarkUrl] = useState(AppLogo);
 
   const [schNumber, setSchNumber] = useState("SCH/QTN 1859/2025-26");
-  const [toName, setToName] = useState("TCI LTD TRANSPORT");
-  const [toLocation, setToLocation] = useState("JAMSHEDPUR");
+  const [toName, setToName] = useState("");
+  const [toLocation, setToLocation] = useState("");
   const [newRow, setNewRow] = useState({
-    width: 100,
-    drop: 115,
-    nos: 1,
-    room: "ROOM",
+    width: "",
+    drop: "",
+    nos: "",
+    room: "",
     shade: "",
-    rate: 1500.0,
+    rate: "",
     gstRate: null, // default per-row GST uses top-level GST state
     discountRate: 0, // new: per-row discount percent (0-100)
   });
@@ -493,7 +465,7 @@ const exportToExcel = async () => {
     r++;
 
     // Vendor Code row (NEW: inserted below DT)
-    sheet.getCell(r, 1).value = "VENDOR CODE:";
+    sheet.getCell(r, 1).value = "Vendor Code:";
     sheet.getCell(r, 2).value = vendorCode || "";
     r++;
 
@@ -507,7 +479,7 @@ const exportToExcel = async () => {
     r++;
 
     // Description
-    sheet.getCell(r, 1).value = "Description:";
+    sheet.getCell(r, 1).value = "Quotation:";
     sheet.getCell(r, 1).font = { bold: true };
     sheet.mergeCells(r, 2, r, 12);
     sheet.getCell(r, 2).value = description;
@@ -638,9 +610,20 @@ r += 2;
         editAs: "absolute",
       });
     }
+     // generate buffer + blob
     const buf = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buf], { type: "application/octet-stream" });
-    saveAs(blob, "quotation.xlsx");
+    const blob = new Blob([buf], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+
+    if (isNative()) {
+      // Native (Capacitor) — convert to base64 and save via Filesystem+Share
+      const base64Data = await blobToBase64(blob);
+      await saveAndOpen(base64Data, `quotation_${schNumber || 'export'}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    } else {
+      // Browser — keep original download behaviour
+      saveAs(blob, `quotation_${schNumber || 'export'}.xlsx`);
+    }
   } catch (err) {
     console.error("ExcelJS export failed:", err);
     alert("Export to Excel failed. See console for details.");
@@ -768,6 +751,9 @@ const createImageDataUrlWithOpacity = (url, opacity = 0.12) => {
     theme: "grid",
     styles: { fontSize: 7, cellPadding: 2 },
     headStyles: { textColor: [0, 0, 0], fillColor: [255, 255, 255] },
+    bodyStyles: {
+    textColor: [0, 0, 0]     // <-- Make row text pure black
+  },
     columnStyles: {
       3: { halign: "center" },
       5: { halign: "right" },
@@ -857,7 +843,22 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
       console.warn("Watermark creation failed, skipping watermark:", err);
     }
   }
-  doc.save("quotation.pdf");
+  // doc.save("quotation.pdf");
+  try {
+    const pdfBlob = doc.output('blob');
+
+    if (isNative()) {
+      // Native
+      const base64Data = await blobToBase64(pdfBlob);
+      await saveAndOpen(base64Data, `quotation_${schNumber || 'export'}.pdf`, 'application/pdf');
+    } else {
+      // Browser
+      doc.save(`quotation_${schNumber || 'export'}.pdf`);
+    }
+  } catch (err) {
+    console.error('PDF export/save failed', err);
+    alert('PDF export failed. See console for details.');
+  }
 };
   const widthLabel = measurementUnit === "cm" ? "WIDTH (cm)" : "WIDTH (ft)";
   const dropLabel = measurementUnit === "cm" ? "DROP (cm)" : "DROP (ft)";
@@ -1308,10 +1309,7 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
               value={toName}
               onChange={(e) => setToName(e.target.value)}
               style={{
-                border: "none",
-                background: "transparent",
-                resize: "none",
-                paddingLeft: "0px",
+                width: "400px"
               }}
             />
             <input
@@ -1319,11 +1317,7 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
               className="form-control form-control-sm"
               value={toLocation}
               onChange={(e) => setToLocation(e.target.value)}
-              style={{
-                border: "none",
-                background: "transparent",
-                resize: "none",
-                paddingLeft: "0px",
+              style={{ width: "400px"
               }}
             />
           </div>
@@ -1331,18 +1325,15 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
       </div>
 
       <div className="mb-2">
-        <label className="form-label mb-1 fw-semibold">Description:</label>
+        <label className="form-label mb-1 fw-semibold">Quotation:</label>
         <textarea
           className="form-control"
           rows={1}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Enter product description e.g. 200 MM, Side SYSTEM, DIY ITEM. (PENCIL)"
+          placeholder="Enter product description"
           style={{
-            border: "none",
-            background: "transparent",
-            resize: "none",
-            paddingLeft: "0px",
+            
           }}
         />
       </div>
@@ -1733,6 +1724,12 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
         </div>
       </div>
       <div className="d-flex gap-3 justify-content-end mt-4">
+        <button
+    className="btn btn-outline-primary module-btn"
+    onClick={() => navigate("/delivery-challan")}
+  >
+    Delivery Challan
+  </button>
         <DropdownButton id="export" title="Export" variant="outline-primary">
           <Dropdown.Item onClick={exportToExcel}>Download Excel</Dropdown.Item>
           <Dropdown.Item onClick={exportToPDF}>Download PDF</Dropdown.Item>
