@@ -1,0 +1,100 @@
+/* ----------- GLOBAL PAGE ----------- */
+.delivery-challan {
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Proper padding on small screens */
+@media (max-width: 576px) {
+  .delivery-challan {
+    padding: 15px !important;
+  }
+}
+
+/* ----------- INPUT FIELDS ----------- */
+.delivery-challan .form-control,
+.delivery-challan textarea {
+  max-width: 100%;
+  width: 60%;
+}
+
+/* Remove any accidental width restrictions on mobile */
+@media (max-width: 576px) {
+  .delivery-challan .form-control,
+  .delivery-challan textarea {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ----------- HEADER (From / To / Date) ----------- */
+@media (max-width: 768px) {
+  .delivery-challan .row {
+    flex-direction: column;
+  }
+
+  .delivery-challan .col-md-6 {
+    width: 100%;
+  }
+
+  .delivery-challan .d-flex.justify-content-end {
+    justify-content: flex-start !important;
+  }
+}
+
+/* ----------- ADD ROW SECTION ----------- */
+@media (max-width: 576px) {
+  .delivery-challan .card .row {
+    flex-direction: column;
+  }
+
+  .delivery-challan .col-auto {
+    width: 100% !important;
+  }
+
+  .delivery-challan .col-auto input {
+    width: 100% !important;
+  }
+
+  .delivery-challan button.btn-success {
+    width: 100%;
+    margin-top: 10px;
+  }
+}
+
+/* ----------- TRANSPORT / SIGNATURE BLOCK ----------- */
+@media (max-width: 576px) {
+  .delivery-challan ul {
+    padding-left: 15px !important;
+  }
+
+  .delivery-challan li input {
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-top: 6px;
+  }
+
+  .delivery-challan div input {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+}
+
+/* ----------- BUTTON ROW (BOTTOM) ----------- */
+.delivery-challan .button-row {
+  display: flex;
+  gap: 10px;
+  justify-content: end;
+}
+
+@media (max-width: 576px) {
+  .delivery-challan .button-row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .delivery-challan .button-row button {
+    width: 100%;
+  }
+}

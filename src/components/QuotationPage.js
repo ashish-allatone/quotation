@@ -8,7 +8,7 @@ import AppLogo from '../App Logo.png';
 import ExcelJS from "exceljs/dist/exceljs.min.js"; // use ExcelJS browser build
 import { saveAs } from "file-saver";
 import { Capacitor } from '@capacitor/core';
-import { blobToBase64, saveAndOpen } from './CapacitorFileHelpers';
+import { blobToBase64, saveAndOpen, requestStoragePermission, isNativePlatform } from './CapacitorFileHelpers';
 import { useNavigate } from "react-router-dom";
 
 const isNative = () => Boolean(Capacitor?.isNativePlatform && Capacitor.isNativePlatform());
@@ -20,6 +20,11 @@ const QuotationPage = () => {
   const initialTableData = [
     
   ];
+  useEffect(() => {
+  if (isNativePlatform()) {
+    requestStoragePermission().catch(e => console.warn('perm request failed', e));
+  }
+}, []);
 
   const [tableData, setTableData] = useState(initialTableData);
   const [gstRate, setGstRate] = useState(12); // default GST 12%
@@ -276,6 +281,16 @@ const [editRowData, setEditRowData] = useState(null);   // temporary edit buffer
 
 
     setTableData((prev) => [...prev, rowToInsert]);
+     setNewRow({
+    width: "",
+    drop: "",
+    nos: "",
+    room: "",
+    shade: "",
+    rate: "",
+    gstRate: null,
+    discountRate: 0,
+  });
     // Show alert
   setShowAlert(true);
   // Clear any existing timer
@@ -616,14 +631,12 @@ r += 2;
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
 
-    if (isNative()) {
-      // Native (Capacitor) — convert to base64 and save via Filesystem+Share
-      const base64Data = await blobToBase64(blob);
-      await saveAndOpen(base64Data, `quotation_${schNumber || 'export'}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    } else {
-      // Browser — keep original download behaviour
-      saveAs(blob, `quotation_${schNumber || 'export'}.xlsx`);
-    }
+    if (isNativePlatform()) {
+  const base64 = await blobToBase64(blob); // excel blob
+  await saveAndOpen(base64, `quotation_${schNumber || 'export'}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+} else {
+  saveAs(blob, `quotation_${schNumber || 'export'}.xlsx`);
+}
   } catch (err) {
     console.error("ExcelJS export failed:", err);
     alert("Export to Excel failed. See console for details.");
@@ -697,7 +710,7 @@ const createImageDataUrlWithOpacity = (url, opacity = 0.12) => {
   // Description
   doc.setFontSize(10);
   doc.setFont("helvetica", "bold");
-  doc.text("Description: ", 15, 79);
+  doc.text("Quotation: ", 15, 79);
   doc.setFont("helvetica", "normal");
   const descLines = doc.splitTextToSize(description, 180);
   doc.text(descLines, 36, 79);
@@ -844,21 +857,21 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
     }
   }
   // doc.save("quotation.pdf");
-  try {
+  
     const pdfBlob = doc.output('blob');
 
-    if (isNative()) {
-      // Native
-      const base64Data = await blobToBase64(pdfBlob);
-      await saveAndOpen(base64Data, `quotation_${schNumber || 'export'}.pdf`, 'application/pdf');
-    } else {
-      // Browser
-      doc.save(`quotation_${schNumber || 'export'}.pdf`);
-    }
+    if (isNativePlatform()) {
+  try {
+    const base64Data = await blobToBase64(pdfBlob);
+    await saveAndOpen(base64Data, `quotation_${schNumber || 'export'}.pdf`, 'application/pdf');
+    return;
   } catch (err) {
-    console.error('PDF export/save failed', err);
-    alert('PDF export failed. See console for details.');
+    console.warn('native pdf save failed', err);
+    // fallthrough to browser save if needed
   }
+}
+// browser fallback
+doc.save(`quotation_${schNumber || 'export'}.pdf`);
 };
   const widthLabel = measurementUnit === "cm" ? "WIDTH (cm)" : "WIDTH (ft)";
   const dropLabel = measurementUnit === "cm" ? "DROP (cm)" : "DROP (ft)";
@@ -1237,22 +1250,15 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
         </div>
 
         {/* Email (editable) - keep input but center the control block */}
-        <div className="small fw-semibold">
-          E-mail:{" "}
-          <input
-            type="email"
-            className="d-inline-block"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={{
-              display: "inline-block",
-              border: "none",
-              background: "transparent",
-              padding: 0,
-              width: "auto",
-            }}
-          />
-        </div>
+        <div className="small fw-semibold email-inline">
+  E-mail:
+  <input
+    type="email"
+    value={email}
+    onChange={(e) => setEmail(e.target.value)}
+  />
+</div>
+
       </div>
       <h5 className="text-center mb-3 text-decoration-underline fw-bold mt-2">
         QUOTATION
@@ -1260,19 +1266,13 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
 
       {/* SCH/QTN with DT in-place, and TO stacked under SCH */}
       <div className="mb-2">
-        <input
-          type="text"
-          className="form-control form-control-sm"
-          style={{
-            width: "220px",
-            border: "none",
-            background: "transparent",
-            resize: "none",
-            paddingLeft: "0px",
-          }}
-          value={schNumber}
-          onChange={(e) => setSchNumber(e.target.value)}
-        />
+       <input
+  type="text"
+  className="form-control form-control-sm fixed-220"
+  style={{ border: "none", background: "transparent", resize: "none", paddingLeft: "0" }}
+  value={schNumber}
+  onChange={(e) => setSchNumber(e.target.value)}
+/>
 
         {/* DT stays at its original place (immediately under SCH). It's now a date picker. */}
         <div className="mb-2 d-flex align-items-center gap-2 mt-1">
@@ -1280,23 +1280,21 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
             DT:
           </label>
           <input
-            id="dtInput"
-            type="date"
-            className="form-control form-control-sm d-inline-block"
-            style={{ width: "140px" }}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+  id="dtInput"
+  type="date"
+  className="form-control form-control-sm d-inline-block fixed-140"
+  value={date}
+  onChange={(e) => setDate(e.target.value)}
+/>
         </div>
         <div className="mb-2 d-flex align-items-center gap-2">
           <label className="mb-0">Vendor Code:</label>
           <input
-            type="text"
-            className="form-control form-control-sm d-inline-block"
-            style={{ width: "220px" }}
-            value={vendorCode}
-            onChange={(e) => setVendorCode(e.target.value)}
-          />
+  type="text"
+  className="form-control form-control-sm d-inline-block fixed-220"
+  value={vendorCode}
+  onChange={(e) => setVendorCode(e.target.value)}
+/>
         </div>
 
         {/* TO block is placed below SCH (stacked) */}
@@ -1304,22 +1302,19 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
           <label className="mb-0 fw-bold">TO:</label>
           <div className="mt-1">
             <input
-              type="text"
-              className="form-control form-control-sm mb-1"
-              value={toName}
-              onChange={(e) => setToName(e.target.value)}
-              style={{
-                width: "400px"
-              }}
-            />
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              value={toLocation}
-              onChange={(e) => setToLocation(e.target.value)}
-              style={{ width: "400px"
-              }}
-            />
+  type="text"
+  className="form-control form-control-sm mb-1 wide-input"
+  value={toName}
+  onChange={(e) => setToName(e.target.value)}
+/>
+
+<input
+  type="text"
+  className="form-control form-control-sm wide-input"
+  value={toLocation}
+  onChange={(e) => setToLocation(e.target.value)}
+/>
+
           </div>
         </div>
       </div>
@@ -1342,13 +1337,12 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
       {/* Controls */}
       <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
         <input
-          type="text"
-          className="form-control form-control-sm"
-          placeholder="Global search..."
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-          style={{ maxWidth: 364 }}
-        />
+  type="text"
+  className="form-control form-control-sm fixed-364"
+  placeholder="Global search..."
+  value={filterText}
+  onChange={(e) => setFilterText(e.target.value)}
+/>
         {/* GST Dropdown */}
         <div className="d-flex align-items-center gap-2">
           <label className="mb-0">GST:</label>
@@ -1723,7 +1717,7 @@ doc.text(`Grand Total: ${totals.total.toFixed(2)}`, leftMargin, finalY + 42);
               ))}
         </div>
       </div>
-      <div className="d-flex gap-3 justify-content-end mt-4">
+      <div className="buttons-row mt-4">
         <button
     className="btn btn-outline-primary module-btn"
     onClick={() => navigate("/delivery-challan")}

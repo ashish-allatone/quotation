@@ -7,6 +7,7 @@ import { saveAs } from "file-saver";
 import { Capacitor } from '@capacitor/core';
 import { blobToBase64, saveAndOpen } from './CapacitorFileHelpers';
 import { useNavigate } from "react-router-dom";
+import "./DeliveryChallanPage.css";
 
 const DeliveryChallanPage = () => {
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ const DeliveryChallanPage = () => {
   const [toGst, setToGst] = useState("");
 
   // Table rows (only description, qty, unit)
-  const [rows, setRows] = useState("");
+  const [rows, setRows] = useState([]);
 
   // Add-row form state (no hsn, rate, amount)
   const [newRow, setNewRow] = useState({
@@ -65,7 +66,7 @@ useEffect(() => {
 
 
   const addRow = () => {
-  const nextSN = rows.length ? Math.max(...rows.map((r) => r.sn)) + 1 : 1;
+  const nextSN = Array.isArray(rows) && rows.length ? Math.max(...rows.map(r => r.sn)) + 1 : 1;
   const r = {
     sn: nextSN,
     description: newRow.description,
@@ -187,6 +188,7 @@ useEffect(() => {
 
 // Export to PDF — updated: no company title, challan no below From
 const exportToPDF = async () => {
+  try{
   const doc = new jsPDF();
 
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -319,7 +321,12 @@ const exportToPDF = async () => {
 
   // === Table head & body (S. No., Description, Qty, Unit) ===
   const head = [["S. No.", "Description of Item", "Qty", "Unit"]];
-  const body = rows.map((r) => [r.sn, r.description, r.qty, r.unit]);
+  const body = (Array.isArray(rows) ? rows : []).map((r) => [
+  r.sn,
+  r.description,
+  r.qty,
+  r.unit,
+]);
 
   const colWidths = [16, usableWidth * 0.62, usableWidth * 0.14, usableWidth * 0.14];
 
@@ -448,6 +455,11 @@ const exportToPDF = async () => {
       console.error("Fallback save also failed:", e);
     }
   }
+}catch(err){
+  console.error("exportToPDF failed:", err);
+    // optionally show a visible alert in the UI so the user sees it on device:
+    alert("PDF export failed: " + (err && err.message ? err.message : String(err)));
+}
   
 };
 
@@ -684,7 +696,7 @@ const exportToPDF = async () => {
           </div>
         </div>
       </div>
-      <div className="d-flex gap-3 justify-content-end mt-3">
+      <div className="button-row mt-3">
         <button
             className="btn btn-outline-primary module-btn"
             onClick={() => navigate("/quotation")}

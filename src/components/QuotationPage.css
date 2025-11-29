@@ -1,19 +1,156 @@
+/* QuotationPage responsive helpers */
+
 .quotation-page {
   font-family: "Segoe UI", Arial, sans-serif;
   background-color: #fafafa;
   width: 90%;
   margin: 0 auto;
+  box-sizing: border-box;
 }
 
-.quotation-table th,
-.quotation-table td {
-  vertical-align: middle !important;
+/* reset problematic global rule to a safer default */
+.quotation-page .form-control {
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
 }
 
-.table-warning th {
-  background-color: #fff8a6 !important;
-  color: #000;
+/* keep small inline-control sizes where appropriate, but make them responsive */
+.quotation-page .fixed-220 {
+  width: 220px;
+  max-width: 100%;
 }
-.form-control{
-    max-width: 50%;
+.quotation-page .fixed-140 {
+  width: 140px;
+  max-width: 100%;
+}
+.quotation-page .fixed-110 {
+  width: 110px;
+  max-width: 100%;
+}
+.quotation-page .fixed-364 {
+  max-width: 364px;
+  width: 100%;
+}
+
+/* specially mark very wide controls (used previously with width:400px) */
+.quotation-page .wide-input {
+  width: 400px;
+  max-width: 100%;
+}
+
+/* button row helper */
+.quotation-page .buttons-row {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* notes / small button groups keep inline on larger screens */
+.quotation-page .notes-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* --- Responsive rules for small screens --- */
+@media (max-width: 992px) {
+  /* force card-row groups to wrap vertically (add breathing room) */
+  .quotation-page .card .row,
+  .quotation-page .row.g-2 {
+    flex-wrap: wrap;
+  }
+
+  .quotation-page .col-auto {
+    flex: 1 1 160px; /* allow small inputs to shrink/grow */
+  }
+
+  /* notes area: stack controls under heading */
+  .quotation-page .d-flex.justify-content-between {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  /* small helpers that were inline should behave responsively */
+  .quotation-page .d-inline-block {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  /* make fixed-width helpers fluid */
+  .quotation-page .fixed-220,
+  .quotation-page .fixed-140,
+  .quotation-page .fixed-110,
+  .quotation-page .wide-input {
+    width: 100% !important;
+  }
+
+  .quotation-page .buttons-row {
+    justify-content: center;
+    gap: 8px;
+  }
+}
+
+/* Very small screens: stack bottom buttons full width */
+@media (max-width: 576px) {
+  .quotation-page {
+    width: 100%;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .quotation-page .buttons-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quotation-page .buttons-row > * {
+    width: 100% !important;
+  }
+
+  /* make add-row button full width */
+  .quotation-page .card .btn-success {
+    width: 100%;
+  }
+
+  /* notes edit inputs: stretch */
+  .quotation-page .mb-2.d-flex.gap-2.align-items-start {
+    flex-direction: column;
+  }
+
+  /* keep DataTable responsive min spacing */
+  .quotation-page .rdt_Table {
+    min-width: 0;
+    overflow-x: auto;
+  }
+}
+
+/* small visual tweaks */
+.quotation-page textarea {
+  resize: vertical;
+}
+/* Email section responsiveness */
+.email-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.email-inline input {
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: auto;
+}
+
+/* On small screens, input becomes 100% width */
+@media (max-width: 576px) {
+  .email-inline input {
+    width: 100% !important;
+    margin-top: 4px;
+  }
 }

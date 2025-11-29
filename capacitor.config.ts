@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.skipper.app',
   appName: 'skipper-app',
   webDir: 'build',
-  bundledWebRuntime: false,
 
   server: {
     androidScheme: 'https'
