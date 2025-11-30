@@ -110,7 +110,7 @@ totals.total = parseFloat(totals.total.toFixed(2));
   const [supplierLine, setSupplierLine] = useState(
     "Supplier of: TISCO, TELCO, TIMKEN, TRF, UCIL, HCL & GOVERNMENT CONCERNS"
   );
-  const [email, setEmail] = useState("skippercarpet@gmail.com");
+  const [email, setEmail] = useState("skipercarpet@gmail.com");
   const [watermarkUrl, setWatermarkUrl] = useState(AppLogo);
 
   const [schNumber, setSchNumber] = useState("SCH/QTN 1859/2025-26");
@@ -128,9 +128,9 @@ totals.total = parseFloat(totals.total.toFixed(2));
   });
 const [editingRowSn, setEditingRowSn] = useState(null); // SN of row being edited (null = none)
 const [editRowData, setEditRowData] = useState(null);   // temporary edit buffer for the row
-  const [arcOptions, setArcOptions] = useState(["4700115720"]); // sample default
-  const [materialOptions, setMaterialOptions] = useState(["5406A0087"]);
-  const [itemOptions, setItemOptions] = useState(["00030"]);
+  const [arcOptions, setArcOptions] = useState([""]); // sample default
+  const [materialOptions, setMaterialOptions] = useState([""]);
+  const [itemOptions, setItemOptions] = useState([""]);
 
   const [arcNo, setArcNo] = useState(arcOptions[0] || "");
   const [materialNo, setMaterialNo] = useState(materialOptions[0] || "");
@@ -1073,10 +1073,17 @@ doc.save(`quotation_${schNumber || 'export'}.pdf`);
         <option value="1">1%</option>
         <option value="2">2%</option>
         <option value="3">3%</option>
+        <option value="4">4%</option>
         <option value="5">5%</option>
-        <option value="7.5">7.5%</option>
+        <option value="6">6%</option>
+        <option value="7">7%</option>
+        <option value="8">8%</option>
+        <option value="9">9%</option>
         <option value="10">10%</option>
+        <option value="11">11%</option>
         <option value="12">12%</option>
+        <option value="13">13%</option>
+        <option value="14">14%</option>
         <option value="15">15%</option>
         <option value="18">18%</option>
         <option value="20">20%</option>
